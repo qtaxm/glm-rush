@@ -1,13 +1,16 @@
 // ==UserScript==
-// @name         智谱 GLM Coding 抢购助手 v4.0
+// @name         智谱 GLM Coding 抢购助手 v4.0 (Fixed)
 // @namespace    http://tampermonkey.net/
 // @version      4.6
 // @description  并发重试 + 自适应间隔 + 反检测 + check校验 + 弹窗恢复 + 定时触发 + 配置持久化
 // @author       Assistant
 // @match        *://www.bigmodel.cn/*
 // @match        *://bigmodel.cn/*
+// @match        *://chatglm.cn/*
+// @match        *://www.chatglm.cn/*
 // @run-at       document-start
 // @grant        none
+// @inject-into  page
 // ==/UserScript==
 
 (function () {
@@ -36,7 +39,7 @@
         try {
             const saved = JSON.parse(localStorage.getItem('glm_rush_cfg'));
             return { ...DEFAULT_CFG, ...saved };
-        } catch { return { ...DEFAULT_CFG }; }
+        } catch (e) { return { ...DEFAULT_CFG }; }
     }
     function saveCfg(cfg) {
         const { PREVIEW, CHECK, ...save } = cfg;
@@ -70,7 +73,7 @@
     try {
         const saved = sessionStorage.getItem('glm_rush_captured');
         if (saved) state.captured = JSON.parse(saved);
-    } catch {}
+    } catch (e) {}
 
     let stopRequested = false;
     let recovering = false;
@@ -131,7 +134,7 @@
     // 全局 patch: 页面加载时也需要解除售罄状态，否则按钮不可点击
     JSON.parse = function (text, reviver) {
         const result = _parse(text, reviver);
-        try { patchSoldOut(result); } catch {}
+        try { patchSoldOut(result); } catch (e) {}
         return result;
     };
     Object.defineProperty(JSON.parse, 'toString', { value: () => 'function parse() { [native code] }' });
@@ -164,7 +167,7 @@
 
             const text = await resp.text();
             let data;
-            try { data = _parse(text); } catch { data = null; }
+            try { data = _parse(text); } catch (e) { data = null; }
 
             if (data && data.code === 200 && data.data && data.data.bizId) {
                 const bizId = data.data.bizId;
@@ -175,7 +178,7 @@
                     const checkResp = await _fetch(checkUrl, { credentials: 'include' });
                     const checkText = await checkResp.text();
                     let checkData;
-                    try { checkData = _parse(checkText); } catch { checkData = null; }
+                    try { checkData = _parse(checkText); } catch (e) { checkData = null; }
 
                     if (checkData && checkData.data === 'EXPIRE') {
                         return { ok: false, reason: 'EXPIRE', attempt: attemptNum };
@@ -244,7 +247,7 @@
                         p.then(r => {
                             if (r.ok && !settled) {
                                 settled = true;
-                                controllers.forEach((ac, i) => { if (i !== idx) try { ac.abort(); } catch {} });
+                                controllers.forEach((ac, i) => { if (i !== idx) try { ac.abort(); } catch (e) {} });
                                 resolve(r);
                             }
                             if (++doneCount === promises.length && !settled) resolve(null);
@@ -361,7 +364,7 @@
                 headers: extractHeaders(init?.headers),
             };
             setState({ captured });
-            try { sessionStorage.setItem('glm_rush_captured', JSON.stringify(captured)); } catch {}
+            try { sessionStorage.setItem('glm_rush_captured', JSON.stringify(captured)); } catch (e) {}
 
             // 已经成功过 → 直接返回缓存
             if (state.status === 'success' && state.lastSuccess) {
@@ -432,7 +435,7 @@
             const self = this;
             const captured = { url, method: this._m, body, headers: this._h || {} };
             setState({ captured });
-            try { sessionStorage.setItem('glm_rush_captured', JSON.stringify(captured)); } catch {}
+            try { sessionStorage.setItem('glm_rush_captured', JSON.stringify(captured)); } catch (e) {}
 
             // 已经成功过 → 直接返回缓存
             if (state.status === 'success' && state.lastSuccess) {
@@ -657,7 +660,7 @@
             setState({ cache: { text: result.text, data: result.data } });
             log('抢购成功! 触发支付...');
             // 自动通知
-            try { new Notification('GLM 抢购成功!', { body: `bizId=${state.bizId}` }); } catch {}
+            try { new Notification('GLM 抢购成功!', { body: `bizId=${state.bizId}` }); } catch (e) {}
             const errDlg = findErrorDialog();
             if (errDlg) { dismissDialog(errDlg); await sleep(300); }
             const btn = findBuyButton();
@@ -699,7 +702,7 @@
                 log(`北京时间: ${localNow.toLocaleTimeString('zh-CN', { hour12: false })}`);
                 return;
             }
-        } catch {}
+        } catch (e) {}
 
         // 备用: 用 worldtimeapi
         try {
@@ -708,7 +711,7 @@
             const serverTime = new Date(data.datetime).getTime();
             serverTimeOffset = serverTime - Date.now();
             log(`时间同步(备用): 偏差 ${serverTimeOffset > 0 ? '+' : ''}${serverTimeOffset}ms`);
-        } catch {
+        } catch (e) {
             log('时间同步失败, 使用本地时钟');
             serverTimeOffset = 0;
         }
@@ -804,7 +807,7 @@
                 credentials: 'include',
             }).catch(() => {});
             log('预热完成 (4次连接已建立)');
-        } catch { log('预热部分失败，不影响使用'); }
+        } catch (e) { log('预热部分失败，不影响使用'); }
     }
 
     // ═══════════════════════════════════════════
